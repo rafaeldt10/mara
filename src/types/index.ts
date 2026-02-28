@@ -50,7 +50,6 @@ export interface AIConfig {
 
 export interface ETFScreenerRequest {
   ticker: string;
-  priceData?: string;
   timeframe: "3m" | "6m" | "1y" | "2y";
   additionalContext?: string;
 }
@@ -58,9 +57,12 @@ export interface ETFScreenerRequest {
 export interface ETFScreenerResult {
   id: string;
   ticker: string;
+  name: string;
   signal: import("@/lib/regression").ETFSignal | null;
   aiAnalysis: string;
   computedRegression: import("@/lib/regression").RegressionResult | null;
   pricesUsed: number[];
+  dates: string[];
+  currentPrice: number;
   createdAt: string;
 }

@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { callAI } from "@/lib/ai";
-import { etfRegressionPrompt, buildPrompt } from "@/lib/prompts";
+import { etfRegressionPrompt } from "@/lib/prompts";
 import { saveAnalysis } from "@/lib/db";
 import {
   linearRegression,
   generateETFSignal,
-  parsePrices,
   RegressionResult,
   ETFSignal,
 } from "@/lib/regression";
+import { fetchPriceData, formatPriceSummary } from "@/lib/market-data";
 import { ETFScreenerRequest, ETFScreenerResult } from "@/types";
 
 export async function POST(request: NextRequest) {
@@ -24,61 +24,50 @@ export async function POST(request: NextRequest) {
     }
 
     const ticker = body.ticker.toUpperCase().trim();
+    const timeframe = body.timeframe || "1y";
 
-    // Parse price data if provided
-    let prices: number[] = [];
-    let regression: RegressionResult | null = null;
-    let signal: ETFSignal | null = null;
-    let computedDataContext = "";
+    // Fetch live price data from Yahoo Finance
+    const marketData = await fetchPriceData(ticker, timeframe);
+    const prices = marketData.prices;
 
-    if (body.priceData) {
-      prices = parsePrices(body.priceData);
+    // Run regression and signal computation
+    const regression = linearRegression(prices);
+    const signal = generateETFSignal(prices);
 
-      if (prices.length >= 10) {
-        // Run local regression computation
-        regression = linearRegression(prices);
-        signal = generateETFSignal(prices);
+    // Build computed data context for AI
+    const priceSummary = formatPriceSummary(marketData);
+    const computedDataContext = `${priceSummary}
 
-        // Build context string for AI with computed data
-        computedDataContext = `
-COMPUTED REGRESSION DATA (from ${prices.length} price points provided by the user):
-- Linear Regression Slope: ${regression.slope.toFixed(6)} (${regression.trendDirection} trend)
+COMPUTED REGRESSION DATA (from ${prices.length} daily closing prices, auto-fetched):
+- Linear Regression Slope: ${regression.slope.toFixed(6)} per day (${regression.trendDirection} trend)
 - R-Squared: ${(regression.rSquared * 100).toFixed(2)}% (${regression.rSquared > 0.7 ? "strong" : regression.rSquared > 0.4 ? "moderate" : "weak"} trend reliability)
 - Current Price: $${prices[prices.length - 1].toFixed(2)}
 - Regression Fair Value: $${regression.predictions[regression.predictions.length - 1].toFixed(2)}
-- Upper Channel: $${regression.upperChannel[regression.upperChannel.length - 1].toFixed(2)}
-- Lower Channel: $${regression.lowerChannel[regression.lowerChannel.length - 1].toFixed(2)}
-- 30-Day Projection: $${regression.projectedPrice.toFixed(2)}
-- Standard Error: ${regression.standardError.toFixed(4)}
+- Upper Channel (1.5 std dev): $${regression.upperChannel[regression.upperChannel.length - 1].toFixed(2)}
+- Lower Channel (1.5 std dev): $${regression.lowerChannel[regression.lowerChannel.length - 1].toFixed(2)}
+- 30-Day Price Projection: $${regression.projectedPrice.toFixed(2)}
+- Standard Error: $${regression.standardError.toFixed(4)}
+- Slope Angle: ${regression.slopeAngle.toFixed(2)} degrees
 
 COMPUTED TECHNICAL INDICATORS:
 - SMA 20: $${signal.details.sma20.toFixed(2)}
 - SMA 50: $${signal.details.sma50.toFixed(2)}
 - SMA 200: $${signal.details.sma200.toFixed(2)}
 - RSI (14): ${signal.details.rsi.toFixed(2)} (${signal.details.rsi > 70 ? "OVERBOUGHT" : signal.details.rsi < 30 ? "OVERSOLD" : "neutral"})
-- Momentum (20-period): ${signal.details.momentum.toFixed(2)}%
-- Price vs Regression Line: ${signal.details.priceVsRegression}
-- Channel Position: ${signal.details.channelPosition}
+- Momentum (20-day): ${signal.details.momentum > 0 ? "+" : ""}${signal.details.momentum.toFixed(2)}%
+- Price vs Regression Line: ${signal.details.priceVsRegression} (${signal.details.priceVsRegression === "above" ? "price is above trend" : signal.details.priceVsRegression === "below" ? "price is below trend — potential value" : "price is at trend"})
+- Channel Position: ${signal.details.channelPosition} (${signal.details.channelPosition === "upper" ? "near overbought zone" : signal.details.channelPosition === "lower" ? "near oversold zone" : "in the middle of channel"})
 
-COMPUTED SIGNAL:
+COMPUTED COMBINED SIGNAL:
 - Regression Signal: ${signal.regressionSignal}
 - Technical Signal: ${signal.technicalSignal}
 - Overall Signal: ${signal.overall.toUpperCase()}
 - Confidence: ${signal.confidence}%
 
-Please incorporate this computed data into your analysis and validate or augment these findings with your fundamental analysis of the ETF.`;
-      } else if (prices.length > 0) {
-        computedDataContext =
-          "Note: User provided price data but it contained fewer than 10 valid data points, which is insufficient for reliable regression. Please perform the analysis based on your knowledge of this ETF.";
-      }
-    }
-
-    if (!computedDataContext) {
-      computedDataContext = `No price data was provided. Please perform the full linear regression analysis based on your knowledge of ${ticker}'s recent price history for the ${body.timeframe} timeframe. Estimate regression parameters and provide your best analysis.`;
-    }
+Use this computed data as the foundation for your analysis. Validate the regression findings, add fundamental ETF analysis (expense ratio, AUM, holdings, sector allocation, fund flows), and produce your final recommendation.`;
 
     // Build the AI prompt
-    let fullPrompt = etfRegressionPrompt
+    const fullPrompt = etfRegressionPrompt
       .replace(/\{ticker\}/g, ticker)
       .replace(/\{computed_data\}/g, computedDataContext)
       .replace(
@@ -99,9 +88,10 @@ Please incorporate this computed data into your analysis and validate or augment
       title: `${ticker} — ETF Regression`,
       ticker,
       inputs: {
-        timeframe: body.timeframe,
-        hasPriceData: prices.length > 0 ? "yes" : "no",
-        priceDataPoints: String(prices.length),
+        timeframe,
+        name: marketData.name,
+        exchange: marketData.exchangeName,
+        dataPoints: String(prices.length),
       },
       result: aiAnalysis,
       createdAt: new Date().toISOString(),
@@ -111,10 +101,13 @@ Please incorporate this computed data into your analysis and validate or augment
     const result: ETFScreenerResult = {
       id: uuidv4(),
       ticker,
+      name: marketData.name,
       signal,
       aiAnalysis,
       computedRegression: regression,
       pricesUsed: prices,
+      dates: marketData.dates,
+      currentPrice: prices[prices.length - 1],
       createdAt: new Date().toISOString(),
     };
 

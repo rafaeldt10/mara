@@ -11,21 +11,19 @@ import {
 import ReactMarkdown from "react-markdown";
 import {
   Search,
-  Loader2,
   Sparkles,
   LineChart,
   ArrowLeft,
   TrendingUp,
   BarChart3,
   Shield,
-  Calculator,
   Download,
   Copy,
   Check,
-  Info,
+  Wifi,
+  DollarSign,
 } from "lucide-react";
 import { ETFScreenerResult } from "@/types";
-import { ETFSignal, RegressionResult } from "@/lib/regression";
 
 // Popular ETFs for quick selection
 const popularETFs = [
@@ -52,11 +50,11 @@ export default function ETFScreenerPage() {
   const [view, setView] = useState<View>("form");
   const [ticker, setTicker] = useState("");
   const [timeframe, setTimeframe] = useState<"3m" | "6m" | "1y" | "2y">("1y");
-  const [priceData, setPriceData] = useState("");
   const [additionalContext, setAdditionalContext] = useState("");
   const [result, setResult] = useState<ETFScreenerResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [loadingStep, setLoadingStep] = useState(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,6 +62,12 @@ export default function ETFScreenerPage() {
 
     setView("loading");
     setError(null);
+    setLoadingStep(0);
+
+    // Animate loading steps
+    const stepTimer1 = setTimeout(() => setLoadingStep(1), 1500);
+    const stepTimer2 = setTimeout(() => setLoadingStep(2), 3500);
+    const stepTimer3 = setTimeout(() => setLoadingStep(3), 6000);
 
     try {
       const response = await fetch("/api/etf-screener", {
@@ -72,7 +76,6 @@ export default function ETFScreenerPage() {
         body: JSON.stringify({
           ticker: ticker.toUpperCase().trim(),
           timeframe,
-          priceData: priceData.trim() || undefined,
           additionalContext: additionalContext.trim() || undefined,
         }),
       });
@@ -88,6 +91,10 @@ export default function ETFScreenerPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong");
       setView("form");
+    } finally {
+      clearTimeout(stepTimer1);
+      clearTimeout(stepTimer2);
+      clearTimeout(stepTimer3);
     }
   };
 
@@ -117,9 +124,15 @@ export default function ETFScreenerPage() {
     setView("form");
     setResult(null);
     setTicker("");
-    setPriceData("");
     setAdditionalContext("");
   };
+
+  const loadingSteps = [
+    { label: "Fetching live market data...", badge: "badge-terra" },
+    { label: "Computing linear regression & technicals...", badge: "badge-navy" },
+    { label: "Running AI fundamental analysis...", badge: "badge-sage" },
+    { label: "Generating final BUY/SELL signal...", badge: "badge-terra" },
+  ];
 
   return (
     <div className="min-h-screen bg-cream-100">
@@ -144,11 +157,25 @@ export default function ETFScreenerPage() {
                   ETF Regression Analysis
                 </h1>
                 <p className="text-navy-200 max-w-xl text-sm leading-relaxed">
-                  Full linear regression analysis combining fundamental and
-                  technical analysis to generate data-driven BUY/SELL signals for
-                  any ETF. Powered by quantitative regression modeling and AI
-                  interpretation.
+                  Enter any ETF ticker and we automatically fetch live market
+                  data, run full linear regression, compute technical indicators,
+                  and combine with AI-powered fundamental analysis to generate a
+                  data-driven BUY/SELL signal.
                 </p>
+                <div className="flex items-center gap-2 mt-4">
+                  <span className="flex items-center gap-1.5 px-2.5 py-1 bg-sage-300/20 rounded-full text-[11px] font-medium text-sage-300">
+                    <Wifi className="w-3 h-3" />
+                    Live Data
+                  </span>
+                  <span className="flex items-center gap-1.5 px-2.5 py-1 bg-terra-400/20 rounded-full text-[11px] font-medium text-terra-300">
+                    <LineChart className="w-3 h-3" />
+                    Auto Regression
+                  </span>
+                  <span className="flex items-center gap-1.5 px-2.5 py-1 bg-white/10 rounded-full text-[11px] font-medium text-navy-200">
+                    <Sparkles className="w-3 h-3" />
+                    AI Analysis
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -161,7 +188,7 @@ export default function ETFScreenerPage() {
             {/* Quick Select */}
             <div className="mb-6">
               <h2 className="text-sm font-semibold text-navy-600 mb-3">
-                Popular ETFs
+                Popular ETFs — click to select
               </h2>
               <div className="flex flex-wrap gap-2">
                 {popularETFs.map((etf) => (
@@ -189,16 +216,17 @@ export default function ETFScreenerPage() {
                   <div className="card p-6">
                     <h3 className="text-base font-semibold text-navy-700 mb-4 flex items-center gap-2">
                       <Search className="w-4 h-4 text-terra-400" />
-                      ETF Details
+                      ETF Ticker
                     </h3>
                     <div className="space-y-4">
                       <div>
                         <label className="block text-sm font-medium text-navy-600 mb-1.5">
-                          ETF Ticker <span className="text-terra-400">*</span>
+                          Enter ETF Symbol{" "}
+                          <span className="text-terra-400">*</span>
                         </label>
                         <input
                           type="text"
-                          placeholder="e.g., SPY, QQQ, VTI"
+                          placeholder="e.g., SPY, QQQ, VTI, ARKK"
                           className="input-field text-lg font-semibold uppercase"
                           value={ticker}
                           onChange={(e) =>
@@ -206,6 +234,9 @@ export default function ETFScreenerPage() {
                           }
                           required
                         />
+                        <p className="text-xs text-navy-400 mt-1.5">
+                          Price data is fetched automatically from Yahoo Finance
+                        </p>
                       </div>
 
                       <div>
@@ -236,27 +267,64 @@ export default function ETFScreenerPage() {
                           ))}
                         </div>
                       </div>
+
+                      {/* Additional context */}
+                      <div>
+                        <label className="block text-sm font-medium text-navy-600 mb-1.5">
+                          Additional Notes (optional)
+                        </label>
+                        <textarea
+                          rows={3}
+                          placeholder="Any specific focus areas, concerns, or portfolio context..."
+                          className="textarea-field text-sm"
+                          value={additionalContext}
+                          onChange={(e) => setAdditionalContext(e.target.value)}
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  {/* Price Data Input */}
-                  <div className="card p-6">
-                    <h3 className="text-base font-semibold text-navy-700 mb-1 flex items-center gap-2">
-                      <Calculator className="w-4 h-4 text-terra-400" />
-                      Historical Price Data (Optional)
+                  {/* How it works */}
+                  <div className="card p-6 bg-cream-50/50">
+                    <h3 className="text-sm font-semibold text-navy-600 mb-3">
+                      How it works
                     </h3>
-                    <p className="text-xs text-navy-400 mb-4">
-                      Paste closing prices to run local regression computation.
-                      Comma or newline separated. If omitted, AI will analyze
-                      based on its knowledge.
-                    </p>
-                    <textarea
-                      rows={6}
-                      placeholder="e.g., 450.23, 452.10, 448.95, 455.30, 460.15, ...&#10;&#10;Paste daily/weekly closing prices (newest last)"
-                      className="textarea-field font-mono text-sm"
-                      value={priceData}
-                      onChange={(e) => setPriceData(e.target.value)}
-                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <span className="flex items-center justify-center w-6 h-6 bg-terra-400/10 rounded-full text-[10px] font-bold text-terra-500 shrink-0">
+                          1
+                        </span>
+                        <p className="text-xs text-navy-500">
+                          Fetches live daily closing prices from Yahoo Finance
+                        </p>
+                      </div>
+                      <div className="flex items-start gap-2.5">
+                        <span className="flex items-center justify-center w-6 h-6 bg-terra-400/10 rounded-full text-[10px] font-bold text-terra-500 shrink-0">
+                          2
+                        </span>
+                        <p className="text-xs text-navy-500">
+                          Runs OLS linear regression with channel bands &
+                          projections
+                        </p>
+                      </div>
+                      <div className="flex items-start gap-2.5">
+                        <span className="flex items-center justify-center w-6 h-6 bg-terra-400/10 rounded-full text-[10px] font-bold text-terra-500 shrink-0">
+                          3
+                        </span>
+                        <p className="text-xs text-navy-500">
+                          Computes SMA, RSI, momentum & combined technical score
+                        </p>
+                      </div>
+                      <div className="flex items-start gap-2.5">
+                        <span className="flex items-center justify-center w-6 h-6 bg-terra-400/10 rounded-full text-[10px] font-bold text-terra-500 shrink-0">
+                          4
+                        </span>
+                        <p className="text-xs text-navy-500">
+                          AI adds fundamental analysis & produces final
+                          BUY/SELL signal
+                        </p>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -269,13 +337,24 @@ export default function ETFScreenerPage() {
                     </h3>
                     <div className="space-y-3">
                       <div className="flex items-center gap-3 p-3 bg-cream-100 rounded-xl">
+                        <Wifi className="w-5 h-5 text-sage-400 shrink-0" />
+                        <div>
+                          <p className="text-xs font-semibold text-navy-700">
+                            Live Market Data
+                          </p>
+                          <p className="text-[10px] text-navy-400">
+                            Auto-fetched from Yahoo Finance
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3 p-3 bg-cream-100 rounded-xl">
                         <LineChart className="w-5 h-5 text-navy-500 shrink-0" />
                         <div>
                           <p className="text-xs font-semibold text-navy-700">
                             Linear Regression
                           </p>
                           <p className="text-[10px] text-navy-400">
-                            OLS regression, R&sup2;, channels, projections
+                            OLS regression, R&sup2;, channels, 30d projection
                           </p>
                         </div>
                       </div>
@@ -286,7 +365,7 @@ export default function ETFScreenerPage() {
                             Technical Analysis
                           </p>
                           <p className="text-[10px] text-navy-400">
-                            SMA, RSI, MACD, momentum, support/resistance
+                            SMA 20/50/200, RSI, momentum scoring
                           </p>
                         </div>
                       </div>
@@ -297,7 +376,7 @@ export default function ETFScreenerPage() {
                             Fundamental Analysis
                           </p>
                           <p className="text-[10px] text-navy-400">
-                            Expense ratio, AUM, holdings, sector allocation
+                            Expense ratio, AUM, holdings, sectors
                           </p>
                         </div>
                       </div>
@@ -313,20 +392,6 @@ export default function ETFScreenerPage() {
                         </div>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Additional context */}
-                  <div className="card p-6">
-                    <label className="block text-sm font-medium text-navy-600 mb-1.5">
-                      Additional Notes (optional)
-                    </label>
-                    <textarea
-                      rows={3}
-                      placeholder="Any specific focus areas..."
-                      className="textarea-field text-sm"
-                      value={additionalContext}
-                      onChange={(e) => setAdditionalContext(e.target.value)}
-                    />
                   </div>
 
                   {/* Submit */}
@@ -358,24 +423,52 @@ export default function ETFScreenerPage() {
                 </div>
               </div>
               <h3 className="text-lg font-semibold text-navy-700 mb-2">
-                Running Regression on {ticker}...
+                Analyzing {ticker}...
               </h3>
-              <p className="text-sm text-navy-400 mb-2">
-                Computing linear regression, technical indicators, and
-                fundamental analysis.
-              </p>
-              <div className="flex justify-center gap-6 mb-8">
-                <span className="badge-terra">Regression</span>
-                <span className="badge-navy">Technicals</span>
-                <span className="badge-sage">Fundamentals</span>
+
+              {/* Animated loading steps */}
+              <div className="space-y-3 mb-8 text-left max-w-sm mx-auto">
+                {loadingSteps.map((step, i) => (
+                  <div
+                    key={i}
+                    className={`flex items-center gap-3 p-3 rounded-xl transition-all duration-500 ${
+                      loadingStep === i
+                        ? "bg-terra-400/10 border border-terra-400/20"
+                        : loadingStep > i
+                          ? "bg-sage-50 border border-sage-200"
+                          : "bg-cream-100 border border-cream-200 opacity-40"
+                    }`}
+                  >
+                    <div
+                      className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                        loadingStep > i
+                          ? "bg-sage-400 text-white"
+                          : loadingStep === i
+                            ? "bg-terra-400 text-white"
+                            : "bg-cream-300 text-navy-400"
+                      }`}
+                    >
+                      {loadingStep > i ? (
+                        <Check className="w-3.5 h-3.5" />
+                      ) : (
+                        <span className="text-[10px] font-bold">{i + 1}</span>
+                      )}
+                    </div>
+                    <span
+                      className={`text-sm ${
+                        loadingStep >= i ? "text-navy-700" : "text-navy-400"
+                      }`}
+                    >
+                      {step.label}
+                    </span>
+                  </div>
+                ))}
               </div>
+
               <div className="space-y-3 text-left">
                 <div className="shimmer h-4 rounded-lg w-full" />
                 <div className="shimmer h-4 rounded-lg w-5/6" />
                 <div className="shimmer h-4 rounded-lg w-4/6" />
-                <div className="shimmer h-10 rounded-lg w-full mt-4" />
-                <div className="shimmer h-4 rounded-lg w-full" />
-                <div className="shimmer h-4 rounded-lg w-3/4" />
               </div>
             </div>
           </div>
@@ -396,7 +489,7 @@ export default function ETFScreenerPage() {
             <div className="card p-6 mb-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <div className="flex items-center gap-3 mb-2">
+                  <div className="flex items-center gap-3 mb-1">
                     <h1 className="text-2xl font-bold text-navy-700">
                       {result.ticker}
                     </h1>
@@ -404,9 +497,16 @@ export default function ETFScreenerPage() {
                       <SignalBadge signal={result.signal.overall} size="lg" />
                     )}
                   </div>
-                  <p className="text-sm text-navy-400">
-                    ETF Linear Regression Analysis
-                  </p>
+                  <p className="text-sm text-navy-500">{result.name}</p>
+                  <div className="flex items-center gap-3 mt-1">
+                    <span className="flex items-center gap-1 text-lg font-bold text-navy-700">
+                      <DollarSign className="w-4 h-4" />
+                      {result.currentPrice.toFixed(2)}
+                    </span>
+                    <span className="text-xs text-navy-400">
+                      {result.pricesUsed.length} trading days analyzed
+                    </span>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -530,16 +630,15 @@ export default function ETFScreenerPage() {
             )}
 
             {/* Regression Chart */}
-            {result.computedRegression &&
-              result.pricesUsed.length > 1 && (
-                <div className="mb-6">
-                  <RegressionChart
-                    prices={result.pricesUsed}
-                    regression={result.computedRegression}
-                    ticker={result.ticker}
-                  />
-                </div>
-              )}
+            {result.computedRegression && result.pricesUsed.length > 1 && (
+              <div className="mb-6">
+                <RegressionChart
+                  prices={result.pricesUsed}
+                  regression={result.computedRegression}
+                  ticker={result.ticker}
+                />
+              </div>
+            )}
 
             {/* AI Analysis */}
             <div className="card p-8">
