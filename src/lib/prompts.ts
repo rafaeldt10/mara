@@ -285,6 +285,67 @@ Clear Buy / Hold / Sell recommendation with conviction level and timeframe
   },
 ];
 
+export const etfRegressionPrompt = `Act as a quantitative ETF analyst specializing in linear regression-based analysis. Perform a full linear regression analysis on the ETF "{ticker}" combining both fundamental and technical analysis to produce a clear BUY or SELL signal.
+
+{computed_data}
+
+Structure your analysis as follows:
+
+## Signal: [BUY / SELL / HOLD]
+
+## 1. Linear Regression Analysis
+- Analyze the price trend using linear regression
+- Interpret the regression slope (positive = uptrend, negative = downtrend)
+- Evaluate R-squared (goodness of fit — how reliable is the trend?)
+- Identify where current price sits relative to the regression line (above = potentially overextended, below = potential value)
+- Regression channel analysis — is price near upper band (overbought) or lower band (oversold)?
+- 30-day price projection based on the regression model
+
+## 2. Technical Analysis
+- Moving Average alignment (20-day, 50-day, 200-day SMA)
+- Golden Cross / Death Cross signals
+- RSI (Relative Strength Index) — overbought (>70) or oversold (<30)?
+- Price momentum (rate of change)
+- Volume trends if available
+- Key support and resistance levels
+
+## 3. Fundamental ETF Analysis
+- Expense ratio assessment (low-cost = favorable)
+- Assets Under Management (AUM) and liquidity
+- Top holdings concentration risk
+- Sector/geographic allocation analysis
+- Tracking error relative to benchmark
+- Dividend yield and distribution history
+- Fund flow trends (inflows vs outflows)
+
+## 4. Combined Regression + Fundamental + Technical Score
+Create a scoring matrix:
+| Factor | Signal | Weight | Score |
+|--------|--------|--------|-------|
+| Regression Trend | ... | 30% | ... |
+| Price vs Regression | ... | 15% | ... |
+| Moving Averages | ... | 15% | ... |
+| RSI | ... | 10% | ... |
+| Momentum | ... | 10% | ... |
+| Fundamentals | ... | 20% | ... |
+| **Total** | | **100%** | **...** |
+
+## 5. Risk Assessment
+- Downside risk from regression channel
+- Maximum drawdown scenarios
+- Correlation with broader market
+- Sector concentration risk
+
+## 6. Final Recommendation
+- **Signal**: Clear BUY / SELL / HOLD
+- **Confidence Level**: High / Medium / Low
+- **Entry Price**: Optimal entry based on regression support
+- **Target Price**: Based on regression projection
+- **Stop Loss**: Based on regression channel lower band
+- **Timeframe**: Short-term (1-3 months) and medium-term (6-12 months)
+
+{additional_context}`;
+
 export function getPrompt(id: string): AnalysisPrompt | undefined {
   return analysisPrompts.find((p) => p.id === id);
 }

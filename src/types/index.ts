@@ -5,7 +5,8 @@ export type AnalysisType =
   | "industry-competitive-analysis"
   | "risk-scenario-mapping"
   | "technical-structure-evaluation"
-  | "complete-stock-analysis";
+  | "complete-stock-analysis"
+  | "etf-regression-analysis";
 
 export interface AnalysisPrompt {
   id: AnalysisType;
@@ -45,4 +46,21 @@ export interface AnalysisRequest {
 export interface AIConfig {
   provider: "openai" | "anthropic";
   model: string;
+}
+
+export interface ETFScreenerRequest {
+  ticker: string;
+  priceData?: string;
+  timeframe: "3m" | "6m" | "1y" | "2y";
+  additionalContext?: string;
+}
+
+export interface ETFScreenerResult {
+  id: string;
+  ticker: string;
+  signal: import("@/lib/regression").ETFSignal | null;
+  aiAnalysis: string;
+  computedRegression: import("@/lib/regression").RegressionResult | null;
+  pricesUsed: number[];
+  createdAt: string;
 }

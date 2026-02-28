@@ -9,6 +9,7 @@ import {
   Settings,
   Menu,
   X,
+  LineChart,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -18,6 +19,7 @@ export default function Header() {
 
   const navItems = [
     { href: "/", label: "Analysis", icon: BarChart3 },
+    { href: "/etf-screener", label: "ETF Screener", icon: LineChart },
     { href: "/history", label: "History", icon: History },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
